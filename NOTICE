@@ -1,0 +1,9 @@
+MobileCraft
+Copyright (c) 2026 Kochah and MobileCraft contributors
+
+This project wraps and adapts open-source pure-Rust engines from the ArtCraft / storytold
+ecosystem, dual-licensed under MIT OR Apache-2.0:
+- storytold/pdfcraft (https://github.com/storytold/pdfcraft)
+- storytold/craft-libs (https://github.com/storytold/craft-libs)
+
+See LICENSE-MIT and LICENSE-APACHE for full license texts.

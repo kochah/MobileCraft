@@ -1,0 +1,45 @@
+# MobileCraft
+
+Native Android ports of the pure-Rust [storytold/ArtCraft](https://github.com/storytold) creative & productivity apps, built with **Jetpack Compose + Material 3** over unmodified upstream Rust engines via JNI.
+
+Current release: **`0.1.0-alpha.1`** (PdfCraft Android)
+
+## Architecture
+
+- **`upstream/`**: Pinned upstream revisions in [upstream/sources.json](upstream/sources.json) fetched locally via `scripts/sync-upstream.ps1` (currently `pdfcraft`).
+- **`rust/`**: Thin per-app JNI bridges (`rust/pdfcraft-jni/`) linking directly against upstream Rust engines without modifying upstream crates.
+- **`android/core/mobilecraft-kit/`**: Shared Android Jetpack Compose theme, Storage Access Framework (SAF) file picker/saver, `FileProvider` sharing, recent-documents store, and JNI library loader.
+- **`android/apps/<app>/`**: Per-app touch-first Jetpack Compose UI (`android/apps/pdfcraft/`).
+
+## Prerequisites
+
+- Rust `1.95+` with Android targets:
+  ```powershell
+  rustup target add aarch64-linux-android x86_64-linux-android
+  ```
+- Android SDK (`compileSdk 36`, `minSdk 26`) & NDK `27.3.13750724`
+- JDK 21
+
+## Build PdfCraft APK
+
+1. Clone the repository and fetch pinned upstream engines:
+   ```powershell
+   git clone https://github.com/kochah/MobileCraft.git
+   cd MobileCraft
+   .\scripts\sync-upstream.ps1 -Apps pdfcraft
+   ```
+2. Build Rust `.so` libraries and Android APK:
+   ```powershell
+   .\scripts\build-pdfcraft-apk.ps1
+   ```
+   Output APK is copied to `dist\pdfcraft-0.1.0-alpha.1-debug.apk`.
+
+## Run Rust Bridge Unit Tests
+
+```powershell
+cargo test --manifest-path rust\pdfcraft-jni\Cargo.toml
+```
+
+## License
+
+Dual-licensed under `MIT OR Apache-2.0`. See [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE), and [NOTICE](NOTICE).

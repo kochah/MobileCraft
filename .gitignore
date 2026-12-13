@@ -1,0 +1,23 @@
+# Upstream checkouts (pinned in upstream/sources.json, fetched by scripts/sync-upstream.ps1)
+upstream/*/
+
+# Build artifacts
+rust/**/target/
+target/
+android/**/build/
+android/.gradle/
+android/local.properties
+android/apps/*/src/main/jniLibs/**/*.so
+dist/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
