@@ -5,27 +5,31 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -34,21 +38,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.Redo
-import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -59,11 +65,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -72,7 +75,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -86,6 +88,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -100,11 +103,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mobilecraft.kit.ui.MobileCraftPillBar
 import com.mobilecraft.pdfcraft.engine.DocSummary
+import com.mobilecraft.pdfcraft.engine.PageLinkItem
 import com.mobilecraft.pdfcraft.engine.PageMeta
 import com.mobilecraft.pdfcraft.engine.ReaderMath
 import com.mobilecraft.pdfcraft.engine.SearchHit
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,19 +124,32 @@ fun ReaderScreen(
     onToggleSearch: (Boolean) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onStepHit: (Int) -> Unit,
-    onToggleOutline: (Boolean) -> Unit,
+    onToggleInspector: (Boolean) -> Unit,
+    onToggleToolsSheet: (Boolean) -> Unit,
     onSetAnnotateMode: (Boolean) -> Unit,
-    onSelectTool: (AnnotateTool) -> Unit,
-    onSelectColor: (AnnotateColor) -> Unit,
+    onSelectAnnotateTool: (AnnotateTool) -> Unit,
+    onSelectAnnotateColor: (AnnotateColor) -> Unit,
     onCommitStroke: (Int, List<Pair<Float, Float>>) -> Unit,
+    onCommitShapeBox: (Int, List<Double>) -> Unit,
     onTapNote: (Int, Float, Float) -> Unit,
-    onSubmitNote: (String) -> Unit,
-    onDismissNote: () -> Unit,
+    onSetFillSignMode: (Boolean) -> Unit,
+    onSelectFillSignTool: (FillSignTool) -> Unit,
+    onOpenSignatureManager: () -> Unit,
+    onOpenStampPicker: () -> Unit,
+    onFlattenFillSign: () -> Unit,
+    onFillSignTap: (Int, Float, Float) -> Unit,
+    onFillSignBoxDrag: (Int, List<Double>) -> Unit,
+    onApplyRedactions: () -> Unit,
+    onClearRedactions: () -> Unit,
+    onSubmitTextPrompt: (String) -> Unit,
+    onDismissTextPrompt: () -> Unit,
+    onLinkTap: (PageLinkItem) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onSave: () -> Unit,
     onSaveAs: () -> Unit,
     onShare: () -> Unit,
+    onPrint: () -> Unit,
     onToggleDarkReading: () -> Unit,
     onCopyPageText: () -> Unit,
     renderPage: suspend (Int, Int, Int, Boolean) -> android.graphics.Bitmap?,
@@ -139,10 +158,17 @@ fun ReaderScreen(
     var chromeVisible by remember { mutableStateOf(true) }
     var menuOpen by remember { mutableStateOf(false) }
     var jumpDialogOpen by remember { mutableStateOf(false) }
+    var confirmApplyRedactions by remember { mutableStateOf(false) }
 
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
+
+    val resetViewport: () -> Unit = {
+        zoom = 1f
+        panX = 0f
+        panY = 0f
+    }
 
     LaunchedEffect(state.jumpRequestId) {
         if (doc.pageCount > 0) {
@@ -158,6 +184,7 @@ fun ReaderScreen(
     }
 
     val backdropColor = if (doc.darkReading) Color(0xFF0E0D0E) else Color(0xFF211E1F)
+    val interactiveOverlayActive = state.annotateMode || state.fillSignMode
 
     Box(
         modifier = Modifier
@@ -168,46 +195,39 @@ fun ReaderScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (!state.annotateMode) {
-                        Modifier.pointerInput(doc.docId) {
-                            detectTapGestures(
-                                onTap = {
-                                    if (!state.searchOpen) {
-                                        chromeVisible = !chromeVisible
-                                    }
-                                },
-                                onDoubleTap = {
-                                    if (zoom > 1.1f) {
-                                        zoom = 1f
+                    if (!interactiveOverlayActive) {
+                        Modifier
+                            .pointerInput(doc.docId) {
+                                detectTapGestures(
+                                    onTap = {
+                                        if (!state.searchOpen) {
+                                            chromeVisible = !chromeVisible
+                                        }
+                                    },
+                                    onDoubleTap = {
+                                        if (zoom > 1.1f) {
+                                            resetViewport()
+                                        } else {
+                                            zoom = ReaderMath.DOUBLE_TAP_ZOOM
+                                        }
+                                    },
+                                )
+                            }
+                            .pointerInput(doc.docId) {
+                                detectTransformGestures { _, pan, gestureZoom, _ ->
+                                    val nextZoom = ReaderMath.clampZoom(zoom * gestureZoom)
+                                    zoom = nextZoom
+                                    if (nextZoom > 1.02f) {
+                                        val maxOffsetX = (size.width * (nextZoom - 1f)) / 2f
+                                        val maxOffsetY = (size.height * (nextZoom - 1f)) / 2f
+                                        panX = (panX + pan.x).coerceIn(-maxOffsetX, maxOffsetX)
+                                        panY = (panY + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
+                                    } else {
                                         panX = 0f
                                         panY = 0f
-                                    } else {
-                                        zoom = ReaderMath.DOUBLE_TAP_ZOOM
                                     }
-                                },
-                            )
-                        }
-                    } else {
-                        Modifier
-                    },
-                )
-                .then(
-                    if (!state.annotateMode) {
-                        Modifier.pointerInput(doc.docId) {
-                            detectTransformGestures { _, pan, gestureZoom, _ ->
-                                val nextZoom = ReaderMath.clampZoom(zoom * gestureZoom)
-                                zoom = nextZoom
-                                if (nextZoom > 1.02f) {
-                                    val maxOffsetX = (size.width * (nextZoom - 1f)) / 2f
-                                    val maxOffsetY = (size.height * (nextZoom - 1f)) / 2f
-                                    panX = (panX + pan.x).coerceIn(-maxOffsetX, maxOffsetX)
-                                    panY = (panY + pan.y).coerceIn(-maxOffsetY, maxOffsetY)
-                                } else {
-                                    panX = 0f
-                                    panY = 0f
                                 }
                             }
-                        }
                     } else {
                         Modifier
                     },
@@ -219,7 +239,7 @@ fun ReaderScreen(
 
             LazyColumn(
                 state = listState,
-                userScrollEnabled = !state.annotateMode && zoom <= 1.05f,
+                userScrollEnabled = !interactiveOverlayActive && zoom <= 1.05f,
                 contentPadding = PaddingValues(
                     start = 10.dp,
                     end = 10.dp,
@@ -228,7 +248,7 @@ fun ReaderScreen(
                         chromeVisible -> 114.dp
                         else -> 20.dp
                     },
-                    bottom = 96.dp,
+                    bottom = 120.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
@@ -248,6 +268,7 @@ fun ReaderScreen(
                         state.searchHits.filter { it.page == pageIndex }
                     }
                     val activeHit = state.searchHits.getOrNull(state.activeHitIndex)
+                    val links = state.pageLinks[pageIndex].orEmpty()
                     ReaderPageCard(
                         docId = doc.docId,
                         revision = state.revision,
@@ -257,11 +278,18 @@ fun ReaderScreen(
                         zoom = zoom,
                         hits = pageHits,
                         activeHit = activeHit,
+                        links = links,
                         annotateMode = state.annotateMode,
                         annotateTool = state.annotateTool,
                         annotateColor = state.annotateColor,
+                        fillSignMode = state.fillSignMode,
+                        fillSignTool = state.fillSignTool,
+                        onLinkTap = onLinkTap,
                         onCommitStroke = { pts -> onCommitStroke(pageIndex, pts) },
+                        onCommitShapeBox = { rect -> onCommitShapeBox(pageIndex, rect) },
                         onTapNote = { nx, ny -> onTapNote(pageIndex, nx, ny) },
+                        onFillSignTap = { nx, ny -> onFillSignTap(pageIndex, nx, ny) },
+                        onFillSignBoxDrag = { rect -> onFillSignBoxDrag(pageIndex, rect) },
                         renderPage = renderPage,
                     )
                 }
@@ -302,14 +330,30 @@ fun ReaderScreen(
                                         .background(MaterialTheme.colorScheme.primary),
                                 )
                             }
+                            if (doc.isSigned) {
+                                Icon(
+                                    Icons.Rounded.VerifiedUser,
+                                    contentDescription = "Signed",
+                                    tint = Color(0xFF1B7F3B),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            if (doc.encrypted) {
+                                Icon(
+                                    Icons.Rounded.Lock,
+                                    contentDescription = "Encrypted",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     },
                     actions = {
                         IconButton(onClick = { onToggleSearch(!state.searchOpen) }) {
                             Icon(Icons.Rounded.Search, contentDescription = "Search")
                         }
-                        IconButton(onClick = { onToggleOutline(true) }) {
-                            Icon(Icons.AutoMirrored.Rounded.List, contentDescription = "Outline")
+                        IconButton(onClick = { onToggleInspector(true) }) {
+                            Icon(Icons.AutoMirrored.Rounded.List, contentDescription = "Inspector")
                         }
                         Box {
                             IconButton(onClick = { menuOpen = true }) {
@@ -347,6 +391,15 @@ fun ReaderScreen(
                                     },
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("Print") },
+                                    leadingIcon = { Icon(Icons.Rounded.Print, contentDescription = null) },
+                                    enabled = doc.allowsPrinting,
+                                    onClick = {
+                                        menuOpen = false
+                                        onPrint()
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text(if (doc.darkReading) "Standard Colors" else "Night Reading") },
                                     leadingIcon = { Icon(Icons.Rounded.DarkMode, contentDescription = null) },
                                     onClick = {
@@ -379,16 +432,57 @@ fun ReaderScreen(
                         onClose = { onToggleSearch(false) },
                     )
                 }
+
+                if (doc.redactionCount > 0) {
+                    Surface(
+                        modifier = Modifier
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .align(Alignment.CenterHorizontally),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shadowElevation = 4.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "${doc.redactionCount} redaction(s)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                            TextButton(onClick = { confirmApplyRedactions = true }) { Text("Apply") }
+                            TextButton(onClick = onClearRedactions) { Text("Clear") }
+                        }
+                    }
+                }
             }
         }
 
-        if (state.annotateMode) {
+        if (state.fillSignMode) {
+            FillSignToolbar(
+                tool = state.fillSignTool,
+                hasActiveSignature = state.activeSignatureId != null,
+                canUndo = doc.canUndo,
+                onSelectTool = onSelectFillSignTool,
+                onOpenSignatureManager = onOpenSignatureManager,
+                onOpenStampPicker = onOpenStampPicker,
+                onFlatten = onFlattenFillSign,
+                onUndo = onUndo,
+                onDone = { onSetFillSignMode(false) },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+            )
+        } else if (state.annotateMode) {
             AnnotateToolbar(
                 tool = state.annotateTool,
                 color = state.annotateColor,
                 canUndo = doc.canUndo,
-                onSelectTool = onSelectTool,
-                onSelectColor = onSelectColor,
+                onSelectTool = onSelectAnnotateTool,
+                onSelectColor = onSelectAnnotateColor,
                 onUndo = onUndo,
                 onDone = { onSetAnnotateMode(false) },
                 modifier = Modifier
@@ -409,16 +503,23 @@ fun ReaderScreen(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                 ) {
                     Text(
-                        text = "${state.currentPage + 1} / ${doc.pageCount.coerceAtLeast(1)}",
+                        text = "${state.currentPage + 1}/${doc.pageCount.coerceAtLeast(1)}",
                         style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                     )
                 }
                 IconButton(
                     onClick = {
-                        zoom = 1f
-                        panX = 0f
-                        panY = 0f
+                        resetViewport()
+                        onSetFillSignMode(true)
+                    },
+                    enabled = doc.editable,
+                ) {
+                    Icon(Icons.Rounded.Draw, contentDescription = "Sign")
+                }
+                IconButton(
+                    onClick = {
+                        resetViewport()
                         onSetAnnotateMode(true)
                     },
                     enabled = doc.editable,
@@ -427,6 +528,9 @@ fun ReaderScreen(
                 }
                 IconButton(onClick = onOpenOrganizer) {
                     Icon(Icons.Rounded.GridView, contentDescription = "Organize")
+                }
+                IconButton(onClick = { onToggleToolsSheet(true) }) {
+                    Icon(Icons.Rounded.Build, contentDescription = "Tools")
                 }
                 if (doc.canUndo) {
                     IconButton(onClick = onUndo) {
@@ -454,21 +558,36 @@ fun ReaderScreen(
         )
     }
 
-    state.pendingNote?.let {
-        NoteTextDialog(
-            onSubmit = onSubmitNote,
-            onDismiss = onDismissNote,
+    state.pendingTextPrompt?.let { prompt ->
+        val title = when (prompt.mode) {
+            is TextPromptMode.Note -> "Add note"
+            is TextPromptMode.Typewriter -> "Add text"
+            is TextPromptMode.TextBox -> "Text box"
+            is TextPromptMode.RedactOverlay -> "Redaction label"
+        }
+        TextPromptDialog(
+            title = title,
+            onSubmit = onSubmitTextPrompt,
+            onDismiss = onDismissTextPrompt,
         )
     }
 
-    if (state.outlineSheetOpen) {
-        OutlineAndInfoSheet(
-            doc = doc,
-            onJumpToPage = { page ->
-                onToggleOutline(false)
-                onJumpToPage(page)
+    if (confirmApplyRedactions) {
+        AlertDialog(
+            onDismissRequest = { confirmApplyRedactions = false },
+            title = { Text("Apply redactions?") },
+            text = { Text("Content beneath redaction marks will be permanently erased and cannot be undone.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmApplyRedactions = false
+                        onApplyRedactions()
+                    },
+                ) { Text("Apply") }
             },
-            onDismiss = { onToggleOutline(false) },
+            dismissButton = {
+                TextButton(onClick = { confirmApplyRedactions = false }) { Text("Cancel") }
+            },
         )
     }
 }
@@ -483,11 +602,18 @@ private fun ReaderPageCard(
     zoom: Float,
     hits: List<SearchHit>,
     activeHit: SearchHit?,
+    links: List<PageLinkItem>,
     annotateMode: Boolean,
     annotateTool: AnnotateTool,
     annotateColor: AnnotateColor,
+    fillSignMode: Boolean,
+    fillSignTool: FillSignTool,
+    onLinkTap: (PageLinkItem) -> Unit,
     onCommitStroke: (List<Pair<Float, Float>>) -> Unit,
+    onCommitShapeBox: (List<Double>) -> Unit,
     onTapNote: (Float, Float) -> Unit,
+    onFillSignTap: (Float, Float) -> Unit,
+    onFillSignBoxDrag: (List<Double>) -> Unit,
     renderPage: suspend (Int, Int, Int, Boolean) -> android.graphics.Bitmap?,
 ) {
     val ratio = (pageMeta.width / pageMeta.height.coerceAtLeast(1f)).coerceIn(0.25f, 4f)
@@ -511,7 +637,7 @@ private fun ReaderPageCard(
         shadowElevation = 4.dp,
         color = Color.White,
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val bmp = bitmap
             if (bmp != null && !bmp.isRecycled) {
                 Image(
@@ -533,11 +659,7 @@ private fun ReaderPageCard(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     for (hit in hits) {
                         val isActive = hit == activeHit
-                        val boxColor = if (isActive) {
-                            Color(0x88FF6D00)
-                        } else {
-                            Color(0x55FFEB3B)
-                        }
+                        val boxColor = if (isActive) Color(0x88FF6D00) else Color(0x55FFEB3B)
                         for (rect in hit.rects) {
                             if (rect.size == 4) {
                                 val left = rect[0] * size.width
@@ -555,14 +677,113 @@ private fun ReaderPageCard(
                 }
             }
 
+            if (!annotateMode && !fillSignMode && links.isNotEmpty()) {
+                links.forEach { link ->
+                    if (link.rectNormalized.size == 4) {
+                        val x0 = link.rectNormalized[0]
+                        val y0 = link.rectNormalized[1]
+                        val x1 = link.rectNormalized[2]
+                        val y1 = link.rectNormalized[3]
+                        Box(
+                            modifier = Modifier
+                                .offset(x = maxWidth * x0, y = maxHeight * y0)
+                                .width((maxWidth * (x1 - x0)).coerceAtLeast(12.dp))
+                                .height((maxHeight * (y1 - y0)).coerceAtLeast(12.dp))
+                                .clickable { onLinkTap(link) },
+                        )
+                    }
+                }
+            }
+
             if (annotateMode) {
                 AnnotatePageOverlay(
                     tool = annotateTool,
                     color = annotateColor,
                     onCommitStroke = onCommitStroke,
+                    onCommitShapeBox = onCommitShapeBox,
                     onTapNote = onTapNote,
                 )
+            } else if (fillSignMode) {
+                FillSignPageOverlay(
+                    tool = fillSignTool,
+                    onTap = onFillSignTap,
+                    onBoxDrag = onFillSignBoxDrag,
+                )
             }
+        }
+    }
+}
+
+@Composable
+private fun FillSignPageOverlay(
+    tool: FillSignTool,
+    onTap: (Float, Float) -> Unit,
+    onBoxDrag: (List<Double>) -> Unit,
+) {
+    var dragStart by remember { mutableStateOf<Offset?>(null) }
+    var dragCurrent by remember { mutableStateOf<Offset?>(null) }
+    val supportsDragBox = tool == FillSignTool.Signature || tool == FillSignTool.DigitalSign
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(tool) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val start = down.position
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val h = size.height.toFloat().coerceAtLeast(1f)
+                    var dragged = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            val end = change.position
+                            dragStart = null
+                            dragCurrent = null
+                            if (dragged && supportsDragBox) {
+                                val x0 = (min(start.x, end.x) / w).coerceIn(0f, 1f).toDouble()
+                                val y0 = (min(start.y, end.y) / h).coerceIn(0f, 1f).toDouble()
+                                val x1 = (max(start.x, end.x) / w).coerceIn(0f, 1f).toDouble()
+                                val y1 = (max(start.y, end.y) / h).coerceIn(0f, 1f).toDouble()
+                                if (x1 - x0 > 0.03 && y1 - y0 > 0.015) {
+                                    onBoxDrag(listOf(x0, y0, x1, y1))
+                                    return@awaitEachGesture
+                                }
+                            }
+                            onTap((start.x / w).coerceIn(0f, 1f), (start.y / h).coerceIn(0f, 1f))
+                            return@awaitEachGesture
+                        } else if (supportsDragBox) {
+                            val dist = hypot(change.position.x - start.x, change.position.y - start.y)
+                            if (dist > viewConfiguration.touchSlop) {
+                                dragged = true
+                                dragStart = start
+                                dragCurrent = change.position
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+            },
+    ) {
+        val s = dragStart
+        val c = dragCurrent
+        if (s != null && c != null) {
+            val left = min(s.x, c.x)
+            val top = min(s.y, c.y)
+            val width = max(c.x - s.x, s.x - c.x)
+            val height = max(c.y - s.y, s.y - c.y)
+            drawRect(
+                color = Color(0x22146BE0),
+                topLeft = Offset(left, top),
+                size = Size(width, height),
+            )
+            drawRect(
+                color = Color(0xFF146BE0),
+                topLeft = Offset(left, top),
+                size = Size(width, height),
+                style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))),
+            )
         }
     }
 }
@@ -572,25 +793,31 @@ private fun AnnotatePageOverlay(
     tool: AnnotateTool,
     color: AnnotateColor,
     onCommitStroke: (List<Pair<Float, Float>>) -> Unit,
+    onCommitShapeBox: (List<Double>) -> Unit,
     onTapNote: (Float, Float) -> Unit,
 ) {
     val activeStroke = remember { mutableStateListOf<Pair<Float, Float>>() }
-    val strokeColor = Color(color.argb).copy(alpha = if (tool == AnnotateTool.Highlight) 0.38f else 0.95f)
+    var boxStart by remember { mutableStateOf<Offset?>(null) }
+    var boxEnd by remember { mutableStateOf<Offset?>(null) }
+    val drawColor = when (tool) {
+        AnnotateTool.Redact -> Color(0x88000000)
+        AnnotateTool.Highlight -> Color(color.argb).copy(alpha = 0.38f)
+        else -> Color(color.argb).copy(alpha = 0.92f)
+    }
 
     Canvas(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (tool == AnnotateTool.Note) {
-                    Modifier.pointerInput(tool) {
+                when {
+                    tool.isTap -> Modifier.pointerInput(tool) {
                         detectTapGestures { offset ->
                             val w = size.width.toFloat().coerceAtLeast(1f)
                             val h = size.height.toFloat().coerceAtLeast(1f)
                             onTapNote((offset.x / w).coerceIn(0f, 1f), (offset.y / h).coerceIn(0f, 1f))
                         }
                     }
-                } else {
-                    Modifier.pointerInput(tool, color) {
+                    tool.isFreehand -> Modifier.pointerInput(tool, color) {
                         detectDragGestures(
                             onDragStart = { start ->
                                 val w = size.width.toFloat().coerceAtLeast(1f)
@@ -612,8 +839,39 @@ private fun AnnotatePageOverlay(
                                     onCommitStroke(snapshot)
                                 }
                             },
+                            onDragCancel = { activeStroke.clear() },
+                        )
+                    }
+                    else -> Modifier.pointerInput(tool, color) {
+                        detectDragGestures(
+                            onDragStart = { start ->
+                                boxStart = start
+                                boxEnd = start
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                boxEnd = change.position
+                            },
+                            onDragEnd = {
+                                val s = boxStart
+                                val e = boxEnd
+                                boxStart = null
+                                boxEnd = null
+                                if (s != null && e != null) {
+                                    val w = size.width.toFloat().coerceAtLeast(1f)
+                                    val h = size.height.toFloat().coerceAtLeast(1f)
+                                    val sx = (s.x / w).coerceIn(0f, 1f).toDouble()
+                                    val sy = (s.y / h).coerceIn(0f, 1f).toDouble()
+                                    val ex = (e.x / w).coerceIn(0f, 1f).toDouble()
+                                    val ey = (e.y / h).coerceIn(0f, 1f).toDouble()
+                                    if (hypot(ex - sx, ey - sy) >= 0.02) {
+                                        onCommitShapeBox(listOf(sx, sy, ex, ey))
+                                    }
+                                }
+                            },
                             onDragCancel = {
-                                activeStroke.clear()
+                                boxStart = null
+                                boxEnd = null
                             },
                         )
                     }
@@ -631,13 +889,33 @@ private fun AnnotatePageOverlay(
             }
             drawPath(
                 path = path,
-                color = strokeColor,
+                color = drawColor,
                 style = Stroke(
                     width = if (tool == AnnotateTool.Highlight) 24f else 5f,
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                 ),
             )
+        }
+        val s = boxStart
+        val e = boxEnd
+        if (s != null && e != null) {
+            if (tool == AnnotateTool.Line || tool == AnnotateTool.Arrow) {
+                drawLine(color = drawColor, start = s, end = e, strokeWidth = 4f, cap = StrokeCap.Round)
+            } else {
+                val left = min(s.x, e.x)
+                val top = min(s.y, e.y)
+                val w = max(s.x, e.x) - left
+                val h = max(s.y, e.y) - top
+                if (tool == AnnotateTool.Oval) {
+                    drawOval(color = drawColor, topLeft = Offset(left, top), size = Size(w, h), style = Stroke(4f))
+                } else {
+                    if (tool == AnnotateTool.Redact || tool == AnnotateTool.StrikeOut || tool == AnnotateTool.Underline) {
+                        drawRect(color = drawColor.copy(alpha = 0.35f), topLeft = Offset(left, top), size = Size(w, h))
+                    }
+                    drawRect(color = drawColor, topLeft = Offset(left, top), size = Size(w, h), style = Stroke(3.5f))
+                }
+            }
         }
     }
 }
@@ -664,28 +942,19 @@ private fun AnnotateToolbar(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
-                    selected = tool == AnnotateTool.Highlight,
-                    onClick = { onSelectTool(AnnotateTool.Highlight) },
-                    label = { Text("Highlight") },
-                    leadingIcon = { Icon(Icons.Rounded.Highlight, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                )
-                FilterChip(
-                    selected = tool == AnnotateTool.Ink,
-                    onClick = { onSelectTool(AnnotateTool.Ink) },
-                    label = { Text("Pen") },
-                    leadingIcon = { Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                )
-                FilterChip(
-                    selected = tool == AnnotateTool.Note,
-                    onClick = { onSelectTool(AnnotateTool.Note) },
-                    label = { Text("Note") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.StickyNote2, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                )
+                AnnotateTool.entries.forEach { entry ->
+                    FilterChip(
+                        selected = tool == entry,
+                        onClick = { onSelectTool(entry) },
+                        label = { Text(entry.label) },
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -715,9 +984,7 @@ private fun AnnotateToolbar(
                             Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
                         }
                     }
-                    TextButton(onClick = onDone) {
-                        Text("Done")
-                    }
+                    TextButton(onClick = onDone) { Text("Done") }
                 }
             }
         }
@@ -806,9 +1073,7 @@ private fun JumpPageDialog(
                     val target = (input.toIntOrNull() ?: (currentPage + 1)) - 1
                     onJump(target)
                 },
-            ) {
-                Text("Go")
-            }
+            ) { Text("Go") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
@@ -817,19 +1082,19 @@ private fun JumpPageDialog(
 }
 
 @Composable
-private fun NoteTextDialog(
+private fun TextPromptDialog(
+    title: String,
     onSubmit: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add note") },
+        title = { Text(title) },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                placeholder = { Text("Note") },
                 minLines = 2,
                 maxLines = 5,
             )
@@ -843,115 +1108,4 @@ private fun NoteTextDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OutlineAndInfoSheet(
-    doc: DocSummary,
-    onJumpToPage: (Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var selectedTab by remember { mutableIntStateOf(0) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
-        ) {
-            PrimaryTabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Outline") },
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Info") },
-                )
-            }
-            if (selectedTab == 0) {
-                if (doc.outline.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("No outline", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(vertical = 8.dp),
-                    ) {
-                        itemsIndexed(doc.outline) { _, node ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(enabled = node.page != null) {
-                                        node.page?.let(onJumpToPage)
-                                    }
-                                    .padding(
-                                        start = (16 + node.level.coerceAtMost(4) * 16).dp,
-                                        end = 16.dp,
-                                        top = 12.dp,
-                                        bottom = 12.dp,
-                                    ),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = node.title,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                node.page?.let { p ->
-                                    Text(
-                                        text = "${p + 1}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    InfoRow("Pages", "${doc.pageCount}")
-                    InfoRow("PDF Version", doc.pdfVersion.ifBlank { "-" })
-                    InfoRow("Size", formatByteCount(doc.fileSize))
-                    doc.title?.takeIf { it.isNotBlank() }?.let { InfoRow("Title", it) }
-                    doc.author?.takeIf { it.isNotBlank() }?.let { InfoRow("Author", it) }
-                    if (doc.encrypted) InfoRow("Security", "Encrypted")
-                    doc.readOnlyReason?.let { InfoRow("Access", it) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(text = label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = value, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-private fun formatByteCount(bytes: Long): String = when {
-    bytes >= 1024L * 1024L -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
-    bytes >= 1024L -> "${bytes / 1024L} KB"
-    else -> "$bytes B"
 }

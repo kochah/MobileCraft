@@ -31,12 +31,23 @@ class PdfDtosTest {
                 "author": "PdfCraft",
                 "subject": null,
                 "darkReading": false,
+                "isSigned": true,
+                "signatureCount": 1,
+                "formFieldCount": 2,
+                "commentCount": 3,
+                "redactionCount": 1,
+                "layerCount": 0,
+                "commentsHidden": false,
+                "hasWatermark": true,
+                "hasHeaderFooter": false,
+                "canUnlockOwner": false,
+                "allowsPrinting": true,
                 "pages": [
                   {"index": 0, "width": 595.28, "height": 841.89, "rotation": 0, "label": "1"},
                   {"index": 1, "width": 595.28, "height": 841.89, "rotation": 90, "label": "2"}
                 ],
                 "outline": [
-                  {"title": "Intro", "page": 0, "level": 0}
+                  {"title": "Intro", "page": 0, "level": 0, "path": [0]}
                 ]
               }
             }
@@ -49,9 +60,90 @@ class PdfDtosTest {
         assertTrue(summary.dirty)
         assertTrue(summary.canUndo)
         assertFalse(summary.canRedo)
+        assertTrue(summary.isSigned)
+        assertEquals(1, summary.signatureCount)
+        assertEquals(2, summary.formFieldCount)
+        assertTrue(summary.hasWatermark)
         assertEquals(2, summary.pages.size)
         assertEquals(90, summary.pages[1].rotation)
-        assertEquals("Intro", summary.outline[0].title)
+        assertEquals(listOf(0), summary.outline[0].path)
+    }
+
+    @Test
+    fun parseEnvelope_decodesFormsSignaturesAndSecurity() {
+        val formsRaw = """
+            {
+              "ok": true,
+              "data": [
+                {
+                  "name": "FullName",
+                  "kind": "text",
+                  "value": "Ada",
+                  "displayValue": "Ada",
+                  "readOnly": false,
+                  "required": true,
+                  "multiline": false,
+                  "password": false,
+                  "checked": false,
+                  "options": [],
+                  "radioOptions": [],
+                  "page": 1,
+                  "rectNormalized": [0.1, 0.1, 0.5, 0.15]
+                }
+              ]
+            }
+        """.trimIndent()
+        val sigsRaw = """
+            {
+              "ok": true,
+              "data": [
+                {
+                  "field": "ApproverSignature",
+                  "signed": true,
+                  "readOnly": false,
+                  "page": 1,
+                  "signer": "Alice",
+                  "status": "unknown",
+                  "summary": "Signature validity is unknown",
+                  "details": ["Self-signed"],
+                  "isSelfSigned": true
+                }
+              ]
+            }
+        """.trimIndent()
+        val secRaw = """
+            {
+              "ok": true,
+              "data": {
+                "encrypted": true,
+                "method": "AES, 256-bit",
+                "owner": true,
+                "pending": false,
+                "allowsPrinting": true,
+                "allowsCopying": false,
+                "allowsModification": true,
+                "allowsAnnotation": true,
+                "allowsFormFilling": true,
+                "allowsAssembly": true,
+                "allowsPageExtraction": true,
+                "allowsSecurityChange": true,
+                "canUnlock": false
+              }
+            }
+        """.trimIndent()
+
+        val forms = PdfJson.parseEnvelope<List<FormFieldItem>>(formsRaw)
+        assertEquals("FullName", forms[0].name)
+        assertTrue(forms[0].required)
+
+        val sigs = PdfJson.parseEnvelope<List<SignatureItem>>(sigsRaw)
+        assertTrue(sigs[0].signed)
+        assertTrue(sigs[0].isSelfSigned)
+
+        val sec = PdfJson.parseEnvelope<SecurityInfo>(secRaw)
+        assertTrue(sec.encrypted)
+        assertEquals("AES, 256-bit", sec.method)
+        assertFalse(sec.allowsCopying)
     }
 
     @Test

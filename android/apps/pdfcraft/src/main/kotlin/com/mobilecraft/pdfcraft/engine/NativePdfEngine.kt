@@ -36,6 +36,39 @@ object NativePdfEngine {
     private external fun nativeCreateFromImages(names: Array<String>, blobs: Array<ByteArray>): ByteArray?
     private external fun nativeCombinePdfs(names: Array<String>, blobs: Array<ByteArray>): ByteArray?
 
+    private external fun nativeTakeLastError(): String
+    private external fun nativeDispatchJson(docId: Long, action: String, payloadJson: String): String
+    private external fun nativeAddImageSignature(
+        docId: Long,
+        page: Int,
+        nx: Double,
+        ny: Double,
+        imageBytes: ByteArray,
+        author: String,
+    ): String
+    private external fun nativeInsertPagesFromPdf(docId: Long, name: String, pdfBytes: ByteArray, at: Int): String
+    private external fun nativeCreateSelfSignedId(
+        commonName: String,
+        org: String,
+        email: String,
+        password: String,
+    ): ByteArray?
+    private external fun nativeSignWithPkcs12(
+        docId: Long,
+        p12Bytes: ByteArray,
+        password: String,
+        optionsJson: String,
+        graphicImageBytes: ByteArray?,
+    ): String
+    private external fun nativeExportDocument(docId: Long, format: String, page: Int, dpi: Int): ByteArray?
+    private external fun nativeOptimizePdf(docId: Long): ByteArray?
+    private external fun nativeSplitPdf(docId: Long, pagesPerPart: Int): Array<ByteArray>?
+
+    private fun failBinary(code: String, fallback: String): Nothing {
+        val msg = runCatching { nativeTakeLastError() }.getOrDefault("").ifBlank { fallback }
+        throw EngineException(code, msg)
+    }
+
     fun openBytes(name: String, bytes: ByteArray, password: String?): DocSummary =
         PdfJson.parseEnvelope(nativeOpenBytes(name, bytes, password))
 
@@ -124,6 +157,57 @@ object NativePdfEngine {
         val names = sources.map { it.first }.toTypedArray()
         val blobs = sources.map { it.second }.toTypedArray()
         return nativeCombinePdfs(names, blobs)
-            ?: throw EngineException("COMBINE_ERROR", "Unable to combine selected PDFs")
+            ?: failBinary("COMBINE_ERROR", "Unable to combine selected PDFs")
     }
+
+    @PublishedApi
+    internal fun dispatchRaw(docId: Long, action: String, payloadJson: String): String =
+        nativeDispatchJson(docId, action, payloadJson)
+
+    inline fun <reified Req, reified Res> dispatch(docId: Long, action: String, payload: Req): Res {
+        val raw = dispatchRaw(docId, action, PdfJson.codec.encodeToString(payload))
+        return PdfJson.parseEnvelope(raw)
+    }
+
+    inline fun <reified Res> dispatchEmpty(docId: Long, action: String): Res =
+        PdfJson.parseEnvelope(dispatchRaw(docId, action, "{}"))
+
+    fun addImageSignature(
+        docId: Long,
+        page: Int,
+        nx: Double,
+        ny: Double,
+        imageBytes: ByteArray,
+        author: String = "MobileCraft",
+    ): DocSummary = PdfJson.parseEnvelope(nativeAddImageSignature(docId, page, nx, ny, imageBytes, author))
+
+    fun insertPagesFromPdf(docId: Long, name: String, pdfBytes: ByteArray, at: Int): DocSummary =
+        PdfJson.parseEnvelope(nativeInsertPagesFromPdf(docId, name, pdfBytes, at))
+
+    fun createSelfSignedId(commonName: String, org: String, email: String, password: String): ByteArray =
+        nativeCreateSelfSignedId(commonName, org, email, password)
+            ?: failBinary("SIGN_ERROR", "Unable to create digital ID")
+
+    fun signWithPkcs12(
+        docId: Long,
+        p12Bytes: ByteArray,
+        password: String,
+        cmd: DigitalSignCmd,
+        graphicImageBytes: ByteArray? = null,
+    ): DocSummary {
+        val raw = nativeSignWithPkcs12(docId, p12Bytes, password, PdfJson.codec.encodeToString(cmd), graphicImageBytes)
+        return PdfJson.parseEnvelope(raw)
+    }
+
+    fun exportDocument(docId: Long, format: String, page: Int, dpi: Int): ByteArray =
+        nativeExportDocument(docId, format, page, dpi)
+            ?: failBinary("EXPORT_ERROR", "Unable to export document as $format")
+
+    fun optimizePdf(docId: Long): ByteArray =
+        nativeOptimizePdf(docId)
+            ?: failBinary("OPTIMIZE_ERROR", "Unable to optimize PDF")
+
+    fun splitPdf(docId: Long, pagesPerPart: Int): List<ByteArray> =
+        nativeSplitPdf(docId, pagesPerPart)?.toList()
+            ?: failBinary("SPLIT_ERROR", "Unable to split PDF")
 }

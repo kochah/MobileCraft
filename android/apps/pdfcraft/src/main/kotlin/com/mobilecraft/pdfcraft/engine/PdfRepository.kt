@@ -26,14 +26,10 @@ class PdfRepository {
     }
 
     suspend fun openBytes(name: String, bytes: ByteArray, password: String?): DocSummary =
-        withContext(engineDispatcher) {
-            NativePdfEngine.openBytes(name, bytes, password)
-        }
+        withContext(engineDispatcher) { NativePdfEngine.openBytes(name, bytes, password) }
 
     suspend fun getDocSummary(docId: Long): DocSummary =
-        withContext(engineDispatcher) {
-            NativePdfEngine.getDocSummary(docId)
-        }
+        withContext(engineDispatcher) { NativePdfEngine.getDocSummary(docId) }
 
     suspend fun close(docId: Long) = withContext(engineDispatcher) {
         NativePdfEngine.close(docId)
@@ -69,9 +65,6 @@ class PdfRepository {
 
     suspend fun addNote(docId: Long, command: NoteCommand): DocSummary =
         withContext(engineDispatcher) { NativePdfEngine.addNote(docId, command) }
-
-    suspend fun listAnnotations(docId: Long, page: Int): List<AnnotationMeta> =
-        withContext(engineDispatcher) { NativePdfEngine.listAnnotations(docId, page) }
 
     suspend fun deleteAnnotation(docId: Long, page: Int, index: Int): DocSummary =
         withContext(engineDispatcher) { NativePdfEngine.deleteAnnotation(docId, page, index) }
@@ -114,6 +107,156 @@ class PdfRepository {
 
     suspend fun combinePdfs(sources: List<Pair<String, ByteArray>>): ByteArray =
         withContext(engineDispatcher) { NativePdfEngine.combinePdfs(sources) }
+
+    // Fill & Sign + Digital Signatures
+    suspend fun addDrawnSignature(docId: Long, cmd: DrawnSignatureCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "add_drawn_signature", cmd) }
+
+    suspend fun addTypedSignature(docId: Long, cmd: TypedSignatureCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "add_typed_signature", cmd) }
+
+    suspend fun addImageSignature(
+        docId: Long,
+        page: Int,
+        nx: Double,
+        ny: Double,
+        imageBytes: ByteArray,
+    ): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.addImageSignature(docId, page, nx, ny, imageBytes) }
+
+    suspend fun addFillMark(docId: Long, cmd: FillMarkCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "add_fill_mark", cmd) }
+
+    suspend fun addTypewriter(docId: Long, cmd: TypewriterCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "add_typewriter", cmd) }
+
+    suspend fun addStamp(docId: Long, cmd: StampCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "add_stamp", cmd) }
+
+    suspend fun flattenFillSign(docId: Long): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "flatten_fill_sign") }
+
+    suspend fun createSelfSignedId(commonName: String, org: String, email: String, password: String): ByteArray =
+        withContext(engineDispatcher) { NativePdfEngine.createSelfSignedId(commonName, org, email, password) }
+
+    suspend fun signWithPkcs12(
+        docId: Long,
+        p12Bytes: ByteArray,
+        password: String,
+        cmd: DigitalSignCmd,
+        graphicImageBytes: ByteArray? = null,
+    ): DocSummary =
+        withContext(engineDispatcher) {
+            NativePdfEngine.signWithPkcs12(docId, p12Bytes, password, cmd, graphicImageBytes)
+        }
+
+    suspend fun listSignatures(docId: Long): List<SignatureItem> =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "list_signatures") }
+
+    // Annotations, Shapes, Comments & Redaction
+    suspend fun addShape(docId: Long, cmd: ShapeCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "add_shape", cmd) }
+
+    suspend fun listAllAnnotations(docId: Long): List<CommentItem> =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "list_all_annotations") }
+
+    suspend fun updateAnnotationText(docId: Long, page: Int, index: Int, text: String): DocSummary =
+        withContext(engineDispatcher) {
+            NativePdfEngine.dispatch(docId, "update_annotation_text", AnnotationUpdateCmd(page, index, text))
+        }
+
+    suspend fun replyAnnotation(docId: Long, page: Int, index: Int, text: String): DocSummary =
+        withContext(engineDispatcher) {
+            NativePdfEngine.dispatch(docId, "reply_annotation", AnnotationUpdateCmd(page, index, text))
+        }
+
+    suspend fun setHideComments(docId: Long, hide: Boolean): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "set_hide_comments", HideCommentsCmd(hide)) }
+
+    suspend fun applyRedactions(docId: Long): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "apply_redactions") }
+
+    suspend fun clearRedactions(docId: Long): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "clear_redactions") }
+
+    suspend fun flattenDocument(docId: Long, comments: Boolean, fields: Boolean): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "flatten_document", FlattenCmd(comments, fields)) }
+
+    suspend fun sanitizeDocument(docId: Long): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "sanitize_document") }
+
+    // Forms
+    suspend fun listFormFields(docId: Long): List<FormFieldItem> =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "list_form_fields") }
+
+    suspend fun setFieldValue(docId: Long, cmd: SetFieldValueCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "set_field_value", cmd) }
+
+    suspend fun resetForm(docId: Long): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "reset_form") }
+
+    // Security
+    suspend fun getSecurity(docId: Long): SecurityInfo =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "get_security") }
+
+    suspend fun protectDocument(docId: Long, cmd: ProtectCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "protect_document", cmd) }
+
+    suspend fun removeProtection(docId: Long): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "remove_protection") }
+
+    suspend fun unlockOwner(docId: Long, password: String): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "unlock_owner", UnlockCmd(password)) }
+
+    // Watermark, Header/Footer & Organizer extras
+    suspend fun addWatermark(docId: Long, cmd: WatermarkCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "add_watermark", cmd) }
+
+    suspend fun addHeaderFooter(docId: Long, cmd: HeaderFooterCmd): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "add_header_footer", cmd) }
+
+    suspend fun removeMarks(docId: Long, kind: String): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "remove_marks", RemoveMarksCmd(kind)) }
+
+    suspend fun duplicatePages(docId: Long, pages: List<Int>): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "duplicate_pages", PagesCmd(pages)) }
+
+    suspend fun reversePages(docId: Long, pages: List<Int>): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "reverse_pages", PagesCmd(pages)) }
+
+    suspend fun insertPagesFromPdf(docId: Long, name: String, pdfBytes: ByteArray, at: Int): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.insertPagesFromPdf(docId, name, pdfBytes, at) }
+
+    suspend fun splitPdf(docId: Long, pagesPerPart: Int): List<ByteArray> =
+        withContext(engineDispatcher) { NativePdfEngine.splitPdf(docId, pagesPerPart) }
+
+    // Bookmarks, Links, Layers, Optimize & Export
+    suspend fun addBookmark(docId: Long, title: String, page: Int): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "add_bookmark", BookmarkAddCmd(title, page)) }
+
+    suspend fun renameBookmark(docId: Long, path: List<Int>, title: String): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "rename_bookmark", BookmarkRenameCmd(path, title)) }
+
+    suspend fun deleteBookmark(docId: Long, path: List<Int>): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "delete_bookmark", BookmarkDeleteCmd(path)) }
+
+    suspend fun listPageLinks(docId: Long, page: Int): List<PageLinkItem> =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "list_page_links", PageQueryCmd(page)) }
+
+    suspend fun listLayers(docId: Long): List<LayerItem> =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "list_layers") }
+
+    suspend fun setLayerVisible(docId: Long, index: Int, visible: Boolean): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatch(docId, "set_layer_visible", LayerVisibleCmd(index, visible)) }
+
+    suspend fun resetLayers(docId: Long): DocSummary =
+        withContext(engineDispatcher) { NativePdfEngine.dispatchEmpty(docId, "reset_layers") }
+
+    suspend fun optimizePdf(docId: Long): ByteArray =
+        withContext(engineDispatcher) { NativePdfEngine.optimizePdf(docId) }
+
+    suspend fun exportDocument(docId: Long, format: String, page: Int, dpi: Int = 150): ByteArray =
+        withContext(engineDispatcher) { NativePdfEngine.exportDocument(docId, format, page, dpi) }
 
     fun clearCache() {
         bitmapCache.evictAll()

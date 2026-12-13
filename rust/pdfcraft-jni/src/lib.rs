@@ -6,11 +6,11 @@ mod android_jni {
     use std::sync::OnceLock;
 
     use jni::JNIEnv;
-    use jni::objects::{JByteArray, JClass, JIntArray, JObjectArray, JString};
-    use jni::sys::{jboolean, jint, jlong, JNI_TRUE};
+    use jni::objects::{JByteArray, JClass, JIntArray, JObject, JObjectArray, JString};
+    use jni::sys::{jboolean, jdouble, jint, jlong, JNI_TRUE};
     use serde::Serialize;
 
-    use crate::bridge::{self, BridgeError, InkCommandJson, NoteCommandJson};
+    use crate::bridge::{self, BridgeError, DigitalSignCmdJson, InkCommandJson, NoteCommandJson};
 
     static LOGGER_INIT: OnceLock<()> = OnceLock::new();
 
@@ -113,6 +113,35 @@ mod android_jni {
         match env.byte_array_from_slice(bytes) {
             Ok(arr) => arr.into_raw(),
             Err(_) => std::ptr::null_mut(),
+        }
+    }
+
+    fn record_last_error(msg: &str) {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            let _ = bridge::with_engine(|eng| {
+                eng.set_last_error(&BridgeError::internal(msg));
+                Ok(())
+            });
+        }));
+    }
+
+    fn return_bytes_or_null<'a>(
+        env: &mut JNIEnv<'a>,
+        result: std::thread::Result<Result<Vec<u8>, BridgeError>>,
+    ) -> jni::sys::jbyteArray {
+        match result {
+            Ok(Ok(bytes)) => to_java_bytes(env, &bytes),
+            Ok(Err(err)) => {
+                let _ = bridge::with_engine(|eng| {
+                    eng.set_last_error(&err);
+                    Ok(())
+                });
+                std::ptr::null_mut()
+            }
+            Err(_) => {
+                record_last_error("native panic");
+                std::ptr::null_mut()
+            }
         }
     }
 
@@ -443,12 +472,198 @@ mod android_jni {
     ) -> jni::sys::jbyteArray {
         init_logger();
         let inputs = read_named_blobs(&mut env, names, blobs);
-        match catch_unwind(AssertUnwindSafe(|| {
+        let res = catch_unwind(AssertUnwindSafe(|| {
             let docs = inputs?;
             bridge::with_engine(|eng| eng.combine_pdfs(docs))
-        })) {
-            Ok(Ok(bytes)) => to_java_bytes(&mut env, &bytes),
-            _ => std::ptr::null_mut(),
+        }));
+        return_bytes_or_null(&mut env, res)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_mobilecraft_pdfcraft_engine_NativePdfEngine_nativeTakeLastError<'local>(
+        env: JNIEnv<'local>,
+        _class: JClass<'local>,
+    ) -> jni::sys::jstring {
+        init_logger();
+        let msg = bridge::with_engine(|eng| Ok(eng.take_last_error().unwrap_or_default())).unwrap_or_default();
+        match env.new_string(msg) {
+            Ok(s) => s.into_raw(),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_mobilecraft_pdfcraft_engine_NativePdfEngine_nativeDispatchJson<'local>(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        doc_id: jlong,
+        action: JString<'local>,
+        payload_json: JString<'local>,
+    ) -> jni::sys::jstring {
+        let act = get_string_or_empty(&mut env, action);
+        let payload = get_string_or_empty(&mut env, payload_json);
+        run_json(&mut env, || bridge::with_engine(|eng| eng.dispatch_action(doc_id, &act, &payload)))
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_mobilecraft_pdfcraft_engine_NativePdfEngine_nativeAddImageSignature<'local>(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        doc_id: jlong,
+        page: jint,
+        nx: jdouble,
+        ny: jdouble,
+        image_bytes: JByteArray<'local>,
+        author: JString<'local>,
+    ) -> jni::sys::jstring {
+        let img = env.convert_byte_array(&image_bytes);
+        let who = get_string_or_empty(&mut env, author);
+        run_json(&mut env, || {
+            let p = usize::try_from(page).map_err(|_| BridgeError::invalid("negative page"))?;
+            let bytes = img.map_err(|e| BridgeError::invalid(e.to_string()))?;
+            bridge::with_engine(|eng| eng.add_image_signature(doc_id, p, nx, ny, &bytes, &who))
+        })
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_mobilecraft_pdfcraft_engine_NativePdfEngine_nativeInsertPagesFromPdf<'local>(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        doc_id: jlong,
+        name: JString<'local>,
+        pdf_bytes: JByteArray<'local>,
+        at: jint,
+    ) -> jni::sys::jstring {
+        let file_name = get_string_or_empty(&mut env, name);
+        let raw = env.convert_byte_array(&pdf_bytes);
+        run_json(&mut env, || {
+            let pos = usize::try_from(at).map_err(|_| BridgeError::invalid("negative position"))?;
+            let bytes = raw.map_err(|e| BridgeError::invalid(e.to_string()))?;
+            bridge::with_engine(|eng| eng.insert_pages_from_pdf(doc_id, file_name, bytes, pos))
+        })
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_mobilecraft_pdfcraft_engine_NativePdfEngine_nativeCreateSelfSignedId<'local>(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        common_name: JString<'local>,
+        org: JString<'local>,
+        email: JString<'local>,
+        password: JString<'local>,
+    ) -> jni::sys::jbyteArray {
+        init_logger();
+        let cn = get_string_or_empty(&mut env, common_name);
+        let o = get_string_or_empty(&mut env, org);
+        let mail = get_string_or_empty(&mut env, email);
+        let pw = get_string_or_empty(&mut env, password);
+        let res = catch_unwind(AssertUnwindSafe(|| {
+            bridge::with_engine(|eng| eng.create_self_signed_digital_id(&cn, &o, &mail, &pw))
+        }));
+        return_bytes_or_null(&mut env, res)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_mobilecraft_pdfcraft_engine_NativePdfEngine_nativeSignWithPkcs12<'local>(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        doc_id: jlong,
+        p12_bytes: JByteArray<'local>,
+        password: JString<'local>,
+        options_json: JString<'local>,
+        graphic_image_bytes: JByteArray<'local>,
+    ) -> jni::sys::jstring {
+        let p12 = env.convert_byte_array(&p12_bytes);
+        let pw = get_string_or_empty(&mut env, password);
+        let opts_raw = get_string_or_empty(&mut env, options_json);
+        let graphic_img = if graphic_image_bytes.is_null() {
+            Ok(None)
+        } else {
+            env.convert_byte_array(&graphic_image_bytes).map(Some)
+        };
+        run_json(&mut env, || {
+            let p12_data = p12.map_err(|e| BridgeError::invalid(e.to_string()))?;
+            let img_data = graphic_img.map_err(|e| BridgeError::invalid(e.to_string()))?;
+            let cmd: DigitalSignCmdJson = serde_json::from_str(&opts_raw).map_err(|e| BridgeError::invalid(e.to_string()))?;
+            bridge::with_engine(|eng| eng.sign_with_pkcs12(doc_id, &p12_data, &pw, cmd, img_data.as_deref()))
+        })
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_mobilecraft_pdfcraft_engine_NativePdfEngine_nativeExportDocument<'local>(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        doc_id: jlong,
+        format: JString<'local>,
+        page: jint,
+        dpi: jint,
+    ) -> jni::sys::jbyteArray {
+        init_logger();
+        let fmt = get_string_or_empty(&mut env, format);
+        let res = catch_unwind(AssertUnwindSafe(|| {
+            let p = usize::try_from(page).map_err(|_| BridgeError::invalid("negative page"))?;
+            let d = u32::try_from(dpi.max(72)).unwrap_or(150);
+            bridge::with_engine(|eng| eng.export_document(doc_id, &fmt, p, d))
+        }));
+        return_bytes_or_null(&mut env, res)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_mobilecraft_pdfcraft_engine_NativePdfEngine_nativeOptimizePdf<'local>(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        doc_id: jlong,
+    ) -> jni::sys::jbyteArray {
+        init_logger();
+        let res = catch_unwind(AssertUnwindSafe(|| bridge::with_engine(|eng| eng.optimize_pdf(doc_id))));
+        return_bytes_or_null(&mut env, res)
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_com_mobilecraft_pdfcraft_engine_NativePdfEngine_nativeSplitPdf<'local>(
+        mut env: JNIEnv<'local>,
+        _class: JClass<'local>,
+        doc_id: jlong,
+        pages_per_part: jint,
+    ) -> jni::sys::jobjectArray {
+        init_logger();
+        let res = catch_unwind(AssertUnwindSafe(|| {
+            let count = usize::try_from(pages_per_part.max(1)).unwrap_or(1);
+            bridge::with_engine(|eng| eng.split_pdf(doc_id, count))
+        }));
+        match res {
+            Ok(Ok(parts)) => {
+                let Ok(byte_arr_cls) = env.find_class("[B") else {
+                    record_last_error("JNI byte[] class lookup failed");
+                    return std::ptr::null_mut();
+                };
+                let Ok(outer) = env.new_object_array(parts.len() as i32, byte_arr_cls, JObject::null()) else {
+                    record_last_error("JNI object array alloc failed");
+                    return std::ptr::null_mut();
+                };
+                for (i, (_s, _e, bytes)) in parts.iter().enumerate() {
+                    let Ok(jbytes) = env.byte_array_from_slice(bytes) else {
+                        record_last_error("JNI part allocation failed");
+                        return std::ptr::null_mut();
+                    };
+                    if env.set_object_array_element(&outer, i as i32, jbytes).is_err() {
+                        record_last_error("JNI array element assignment failed");
+                        return std::ptr::null_mut();
+                    }
+                }
+                outer.into_raw()
+            }
+            Ok(Err(err)) => {
+                let _ = bridge::with_engine(|eng| {
+                    eng.set_last_error(&err);
+                    Ok(())
+                });
+                std::ptr::null_mut()
+            }
+            Err(_) => {
+                record_last_error("native panic");
+                std::ptr::null_mut()
+            }
         }
     }
 }

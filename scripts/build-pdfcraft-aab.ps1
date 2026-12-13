@@ -1,5 +1,5 @@
 param(
-    [string[]]$Abis = @("arm64-v8a", "x86_64"),
+    [string]$Abis = "arm64-v8a,x86_64",
     [switch]$SkipRust,
     [switch]$SkipTests
 )
@@ -54,7 +54,7 @@ if (-not $aabFile) {
 }
 
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
-$version = "0.1.0-alpha.1"
+$version = "0.2.0-alpha.1"
 $destAab = Join-Path $distDir "mobilecraft-pdf-$version-release.aab"
 Copy-Item -Force $aabFile.FullName $destAab
 

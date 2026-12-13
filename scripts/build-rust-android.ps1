@@ -1,11 +1,12 @@
 param(
-    [string[]]$Abis = @("arm64-v8a", "x86_64"),
+    [string]$Abis = "arm64-v8a,x86_64",
     [ValidateSet("release", "debug")]
     [string]$Profile = "release",
     [int]$ApiLevel = 26
 )
 
 $ErrorActionPreference = "Stop"
+$abiList = @($Abis -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $engineCargo = Join-Path $repoRoot "upstream\pdfcraft\crates\engine\Cargo.toml"
@@ -74,7 +75,7 @@ $abiMap = @{
     }
 }
 
-foreach ($abi in $Abis) {
+foreach ($abi in $abiList) {
     if (-not $abiMap.ContainsKey($abi)) {
         throw "Unsupported ABI: $abi"
     }

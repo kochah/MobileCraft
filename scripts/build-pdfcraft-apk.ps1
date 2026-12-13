@@ -1,5 +1,5 @@
 param(
-    [string[]]$Abis = @("arm64-v8a", "x86_64"),
+    [string]$Abis = "arm64-v8a,x86_64",
     [ValidateSet("debug", "release")]
     [string]$BuildType = "debug",
     [switch]$SkipRust,
@@ -52,7 +52,7 @@ if (-not $apkFile) {
 }
 
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
-$version = "0.1.0-alpha.1"
+$version = "0.2.0-alpha.1"
 $destApk = Join-Path $distDir "mobilecraft-pdf-$version-$BuildType.apk"
 Copy-Item -Force $apkFile.FullName $destApk
 $sizeMb = [Math]::Round((Get-Item $destApk).Length / 1MB, 2)

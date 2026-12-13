@@ -21,21 +21,30 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -53,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mobilecraft.pdfcraft.engine.DocSummary
 import com.mobilecraft.pdfcraft.engine.PageMeta
@@ -65,7 +75,11 @@ fun OrganizerScreen(
     onBack: () -> Unit,
     onRotatePages: (List<Int>) -> Unit,
     onInsertBlank: (Int) -> Unit,
+    onInsertPdf: (Int) -> Unit,
     onMovePage: (Int, Int) -> Unit,
+    onDuplicatePages: (List<Int>) -> Unit,
+    onReversePages: (List<Int>) -> Unit,
+    onSplitPdf: (Int) -> Unit,
     onExtractPages: (List<Int>) -> Unit,
     onDeletePages: (List<Int>) -> Unit,
     onOpenPage: (Int) -> Unit,
@@ -73,6 +87,11 @@ fun OrganizerScreen(
 ) {
     var selected by remember(doc.docId, doc.pageCount) { mutableStateOf(emptySet<Int>()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var splitDialogOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+
+    val targets = selected.sorted()
+    val insertAt = targets.maxOrNull()?.plus(1) ?: doc.pageCount
 
     Scaffold(
         topBar = {
@@ -93,6 +112,51 @@ fun OrganizerScreen(
                             Text("Clear")
                         }
                     }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Insert PDF") },
+                                leadingIcon = { Icon(Icons.Rounded.NoteAdd, contentDescription = null) },
+                                enabled = doc.editable,
+                                onClick = {
+                                    menuOpen = false
+                                    onInsertPdf(insertAt)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Duplicate") },
+                                leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+                                enabled = doc.editable && targets.isNotEmpty(),
+                                onClick = {
+                                    menuOpen = false
+                                    onDuplicatePages(targets)
+                                    selected = emptySet()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Reverse Order") },
+                                leadingIcon = { Icon(Icons.Rounded.SwapVert, contentDescription = null) },
+                                enabled = doc.editable && doc.pageCount >= 2,
+                                onClick = {
+                                    menuOpen = false
+                                    onReversePages(targets)
+                                    selected = emptySet()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Split PDF…") },
+                                leadingIcon = { Icon(Icons.Rounded.CallSplit, contentDescription = null) },
+                                enabled = doc.pageCount >= 2,
+                                onClick = {
+                                    menuOpen = false
+                                    splitDialogOpen = true
+                                },
+                            )
+                        }
+                    }
                 },
             )
         },
@@ -109,7 +173,6 @@ fun OrganizerScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val targets = selected.sorted()
                     val single = targets.singleOrNull()
                     IconButton(
                         onClick = { onRotatePages(targets) },
@@ -118,10 +181,7 @@ fun OrganizerScreen(
                         Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate")
                     }
                     IconButton(
-                        onClick = {
-                            val insertAt = targets.maxOrNull()?.plus(1) ?: doc.pageCount
-                            onInsertBlank(insertAt)
-                        },
+                        onClick = { onInsertBlank(insertAt) },
                         enabled = doc.editable,
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = "Insert blank")
@@ -202,17 +262,41 @@ fun OrganizerScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        val targets = selected.sorted()
                         confirmDelete = false
                         selected = emptySet()
                         onDeletePages(targets)
                     },
-                ) {
-                    Text("Delete")
-                }
+                ) { Text("Delete") }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (splitDialogOpen) {
+        var perPart by remember { mutableStateOf("1") }
+        AlertDialog(
+            onDismissRequest = { splitDialogOpen = false },
+            title = { Text("Split PDF") },
+            text = {
+                OutlinedTextField(
+                    value = perPart,
+                    onValueChange = { s -> perPart = s.filter { it.isDigit() } },
+                    label = { Text("Pages per file (ZIP)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                val n = perPart.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                TextButton(onClick = {
+                    splitDialogOpen = false
+                    onSplitPdf(n)
+                }) { Text("Split") }
+            },
+            dismissButton = {
+                TextButton(onClick = { splitDialogOpen = false }) { Text("Cancel") }
             },
         )
     }
