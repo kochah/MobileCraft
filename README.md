@@ -32,7 +32,15 @@ Current release: **`0.1.0-alpha.1`** (PdfCraft Android)
    ```powershell
    .\scripts\build-pdfcraft-apk.ps1
    ```
-   Output APK is copied to `dist\pdfcraft-0.1.0-alpha.1-debug.apk`.
+   Output APK is copied to `dist\mobilecraft-pdf-0.1.0-alpha.1-debug.apk`.
+
+3. Build a signed Google Play App Bundle (`.aab`):
+   - Copy [android/keystore.properties.example](android/keystore.properties.example) to `android/keystore.properties` (never committed) with your upload keystore details.
+   - Run:
+     ```powershell
+     .\scripts\build-pdfcraft-aab.ps1
+     ```
+     Output AAB is copied to `dist\mobilecraft-pdf-0.1.0-alpha.1-release.aab`.
 
 ## Run Rust Bridge Unit Tests
 

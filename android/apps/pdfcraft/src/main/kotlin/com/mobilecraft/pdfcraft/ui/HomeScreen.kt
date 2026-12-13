@@ -65,7 +65,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "PdfCraft",
+                            text = "MobileCraft PDF",
                             fontWeight = FontWeight.SemiBold,
                         )
                         Surface(

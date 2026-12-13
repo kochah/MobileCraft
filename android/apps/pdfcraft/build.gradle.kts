@@ -1,15 +1,28 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
 }
 
+val keystoreProps = Properties().apply {
+    val file = rootProject.file("keystore.properties")
+    if (file.isFile) {
+        file.inputStream().use(::load)
+    }
+}
+
+fun signingProp(propKey: String, envKey: String): String? =
+    keystoreProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "com.mobilecraft.pdfcraft"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.mobilecraft.pdfcraft"
+        applicationId = "com.kochah.mobilecraft.pdfcraft"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -20,9 +33,26 @@ android {
         }
     }
 
+    signingConfigs {
+        val storePath = signingProp("storeFile", "MOBILECRAFT_KEYSTORE_PATH")
+        val storePass = signingProp("storePassword", "MOBILECRAFT_KEYSTORE_PASSWORD")
+        val alias = signingProp("keyAlias", "MOBILECRAFT_KEY_ALIAS")
+        val keyPass = signingProp("keyPassword", "MOBILECRAFT_KEY_PASSWORD")
+        if (storePath != null && storePass != null && alias != null && keyPass != null) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

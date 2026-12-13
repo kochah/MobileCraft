@@ -62,10 +62,10 @@ jobs:
       - name: Stage APK artifact
         run: |
           mkdir -p dist
-          cp android/apps/pdfcraft/build/outputs/apk/debug/*.apk dist/pdfcraft-0.1.0-alpha.1-debug.apk
+          cp android/apps/pdfcraft/build/outputs/apk/debug/*.apk dist/mobilecraft-pdf-0.1.0-alpha.1-debug.apk
 
       - name: Upload PdfCraft APK
         uses: actions/upload-artifact@v4
         with:
-          name: pdfcraft-android-debug-apk
-          path: dist/pdfcraft-*.apk
+          name: mobilecraft-pdf-android-debug-apk
+          path: dist/mobilecraft-pdf-*.apk

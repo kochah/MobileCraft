@@ -10,7 +10,7 @@
         android:theme="@style/Theme.PdfCraft">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.mobilecraft.pdfcraft.MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTop">
